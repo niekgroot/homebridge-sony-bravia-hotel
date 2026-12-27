@@ -17,8 +17,8 @@ const {
     Bravia, BraviaApiError, BraviaConnectionError,
     INPUT_SOURCES, KEYS, PICTURE_OFF, NO_SUCH_METHOD, POWER_ON_UNSUPPORTED
 } = require('./Bravia.js');
-const { storedFile, readStored, writeStored, learnWake } = require('./StoredSettings.js');
-const { wake, parseMac } = require('./WakeOnLan.js');
+const { storedFile, readStored, writeStored, learn } = require('./StoredSettings.js');
+const { wake, parseMac, wakeInterfaces } = require('./WakeOnLan.js');
 
 const DEFAULT_INPUTS = [
     { name: 'HDMI 1', source: 'HDMI1' },
@@ -78,6 +78,10 @@ class BraviaTelevision {
         if (config.mac && !parseMac(config.mac)) {
             this.log.warn(`${this.label}: "${config.mac}" is not a MAC address, ignored`);
         }
+        const wakeInterface = config.wakeInterface;
+        if (wakeInterface && !wakeInterfaces().some(entry => entry.name === wakeInterface)) {
+            this.log.warn(`${this.label}: this server has no network interface ${wakeInterface} for Wake-on-LAN, using all`);
+        }
 
         // What the television last reported. panelOff: on, but showing no picture
         this.state = { reachable: undefined, power: false, panelOff: false, volume: null, mute: null, input: null, uri: null };
@@ -105,7 +109,7 @@ class BraviaTelevision {
 
         this.accessory.getService(this.Service.AccessoryInformation)
             .setCharacteristic(C.Manufacturer, 'Sony')
-            .setCharacteristic(C.Model, this.config.model || 'BRAVIA')
+            .setCharacteristic(C.Model, this.config.model || this.stored.model || 'BRAVIA')
             .setCharacteristic(C.SerialNumber, this.mac() || this.config.host);
 
         this.service = this.accessory.addService(this.Service.Television, this.config.name);
@@ -353,12 +357,13 @@ class BraviaTelevision {
         const C = this.Characteristic;
         const info = this.accessory.getService(this.Service.AccessoryInformation);
         try {
-            const { model, serial, mac: systemMac } = await this.tv.getInformation();
+            const information = await this.tv.getInformation();
+            const { model, serial } = information;
             const network = await this.tv.getNetwork().catch(error => {
                 if (error instanceof BraviaConnectionError) throw error;
                 return {};
             });
-            if (learnWake(this.stored, network, systemMac)) this.store();
+            if (learn(this.stored, network, information)) this.store();
             if (model && !this.config.model) info.updateCharacteristic(C.Model, model);
             if (serial || this.mac()) info.updateCharacteristic(C.SerialNumber, serial || this.mac());
             this.informationRead = true;
@@ -570,13 +575,15 @@ class BraviaTelevision {
         return [this.config.mac, this.stored.mac].find(mac => parseMac(mac));
     }
 
-    // Where to send magic packets: the configured address; else this server's own
-    // network, the television's network (reached if the router forwards directed
-    // broadcasts), and the television itself (reached while the router knows its
-    // MAC address)
+    // Where to send magic packets: the broadcast address of the chosen interface;
+    // else of all interfaces, of the television's network (reached through a router
+    // that forwards directed broadcasts), and the television itself (reached while
+    // the router knows its MAC address)
     wakeAddresses() {
-        if (this.config.wakeAddress) return [this.config.wakeAddress];
-        return [...new Set(['255.255.255.255', this.stored.broadcast, this.config.host].filter(Boolean))];
+        const interfaces = wakeInterfaces();
+        const chosen = interfaces.filter(entry => entry.name === this.config.wakeInterface);
+        if (chosen.length) return chosen.map(entry => entry.broadcast);
+        return [...new Set([...interfaces.map(entry => entry.broadcast), this.stored.broadcast, this.config.host].filter(Boolean))];
     }
 
     // --- Commands from HomeKit ---

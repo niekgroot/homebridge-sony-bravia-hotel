@@ -62,10 +62,10 @@
               "pattern": "^([0-9A-Fa-f]{2}[:.-]?){5}[0-9A-Fa-f]{2}$",
               "description": "For Wake-on-LAN. Filled in by the test."
             },
-            "wakeAddress": {
-              "title": "Wake-on-LAN address",
+            "wakeInterface": {
+              "title": "Wake-on-LAN interface",
               "type": "string",
-              "description": "Where to send magic packets. Leave empty to send them to this server's network, the television's network and the television."
+              "description": "Name of the Homebridge server's network interface to wake the television from, such as eth0. Leave empty for all interfaces."
             },
             "port": {
               "title": "Port",
@@ -77,7 +77,7 @@
             "model": {
               "title": "Model",
               "type": "string",
-              "description": "Shown in HomeKit. Leave empty to use the model the television reports."
+              "description": "Shown in HomeKit. Filled in by the test."
             },
             "pollInterval": {
               "title": "Status poll interval (seconds)",
@@ -209,7 +209,7 @@
           "expandable": true,
           "items": [
             "televisions[].mac",
-            "televisions[].wakeAddress",
+            "televisions[].wakeInterface",
             "televisions[].port",
             "televisions[].model",
             "televisions[].pollInterval",

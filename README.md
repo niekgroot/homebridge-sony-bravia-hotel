@@ -40,7 +40,7 @@ These settings are needed. Menu names vary by model:
 #### First-time setup
 
 1. Turn the television **on**.
-2. In the plugin's settings, enter its address and key, and press **Test**. It should show the model and current input, add its inputs, and fill in the MAC address under **Advanced**, which is needed to wake the television. Remove the inputs you do not want. If it shows an error in red, turn the television on and test again, or enter the MAC address yourself.
+2. In the plugin's settings, enter its address and key, and press **Test**. It should show the model and current input, add its inputs, and fill in the model and MAC address under **Advanced**; the MAC address is needed to wake the television. Remove the inputs you do not want. If it shows an error in red, turn the television on and test again, or enter the MAC address yourself.
 3. Save, and restart Homebridge.
 4. [Add the television to the Home app](#adding-the-television-to-the-home-app).
 5. Check that it wakes, which **Test** cannot: turn it off from the Home app, wait two minutes, and turn it on again. If it stays off, check **Remote Start**.
@@ -57,7 +57,7 @@ The plugin is made for televisions in hotel mode, where these settings are under
 
 ### Standby or picture off
 
-A television in standby may leave the network (a KD-65X7000G did within 6 seconds, came back by itself for about 12 seconds after a minute, and then left again). Off the network, it cannot be asked for its state, and only Wake-on-LAN can turn it on. Other models stay on the network but refuse to be turned on over the REST API (a KDL-42W800B replies "power on not supported"): the plugin wakes these with Wake-on-LAN too. **When turned off** (`offMode`) chooses what turning off from HomeKit does:
+A television in standby may leave the network (a KD-65X7000G did within 6 seconds, came back by itself for about 12 seconds after a minute, and then left again). Off the network, it cannot be asked for its state, and only Wake-on-LAN can turn it on. A KDL-42W800B stays on the network for some minutes, but refuses to be turned on over the REST API ("power on not supported"): the plugin wakes it with Wake-on-LAN too. It woke in about 2 seconds then, and in 25 seconds after it had left the network. **When turned off** (`offMode`) chooses what turning off from HomeKit does:
 
 | | `standby` (default) | `pictureOff` |
 |---|---|---|
@@ -71,24 +71,24 @@ In both modes a television with its picture off is shown as off, one that does n
 
 ### Wake-on-LAN across networks
 
-Waking needs the television's MAC address. **Test** fills it in if the field is empty, and saves the television's network, so the television must be on for the first test. After replacing the television, or changing it between Wi-Fi and cable, clear the MAC address and test again, as it will be different.
+Waking needs the television's MAC address. **Test** fills it in if the field is empty, and saves the television's network, so the television must be on for the first test. After replacing the television, or changing it between Wi-Fi and cable, clear the MAC address (and model) and test again, as it will be different.
 
 The plugin sends magic packets, UDP port 9, to:
 
-- `255.255.255.255`: reaches a television on the Homebridge server's own network.
+- The broadcast address of each network interface of the Homebridge server: reaches a television on any network the server is directly on.
 - The television network's broadcast address: reaches it on another network only if the router forwards directed broadcasts, which is usually off.
 - The television's own address: reaches it on another network while the router still knows its MAC address. Routers forget it some time after the television leaves the network. A static ARP entry for the television on the router keeps this working.
 
-Set `wakeAddress` to send them to one address instead. In a Docker container without host networking, broadcasts do not leave the container's network.
+Choose a **Wake-on-LAN interface** (`wakeInterface`) to broadcast only on that interface. It is saved by name, so it keeps working when the server's IP address changes. The default, **All interfaces**, does all of the above. In a Docker container without host networking, broadcasts do not leave the container's network.
 
 ### Configuration
 
 Configure the plugin in the Homebridge Config UI. Its settings page has a card per television, with:
 
 - **Name**, **IP address or hostname**, **Pre-shared key** and **When turned off**.
-- **Test**, which reads the television's status, model, MAC address and inputs, and shows them or the error. It fills in the MAC address if that is empty. It never turns the television on or changes it. The page tests each television when it opens.
+- **Test**, which reads the television's status, model, MAC address and inputs, and shows them or the error. It fills in the MAC address and model if these are empty. It never turns the television on or changes it. The page tests each television when it opens.
 - **Inputs**: a name and a source each, in the order HomeKit shows them. If there are none, **Test** adds all the television has: remove those you do not want. Inputs it found that are not in the list are shown in green, to add with one click.
-- **Advanced**: MAC address, Wake-on-LAN address, port, model, poll interval and response timeout.
+- **Advanced**: MAC address, Wake-on-LAN interface, port, model, poll interval and response timeout.
 
 Notes below a television say what is wrong with it, such as a missing address or key, or a source chosen twice. A television without a name or address is not saved. Save with the settings window's Save button, then restart Homebridge for the plugin to use the changes.
 
@@ -121,9 +121,9 @@ In the Homebridge config, the settings are stored as:
 | `offMode` | `standby` | `standby` or `pictureOff`; see above. |
 | `inputs` | HDMI 1, HDMI 2 | Inputs to show, each a `name` and a `source`. |
 | `mac` | as reported | MAC address, for Wake-on-LAN. Filled in by **Test**. |
-| `wakeAddress` | see above | Where to send magic packets. |
+| `wakeInterface` | all | Name of the server's network interface to send Wake-on-LAN from, such as `eth0`. |
 | `port` | `80` | Port of the REST API. |
-| `model` | as reported | Model shown in HomeKit. |
+| `model` | as reported | Model shown in HomeKit. Filled in by **Test**. |
 | `pollInterval` | `10` | Seconds between status polls (2–300). |
 | `timeout` | `5` | Seconds to wait for a reply. |
 

@@ -1,6 +1,6 @@
 // What is kept per television, by address, in sony-bravia-hotel/ in the
-// Homebridge storage folder: names and visibility set in the Home app, what
-// Wake-on-LAN needs (mac, broadcast), and what to restore after picture off.
+// Homebridge storage folder: names and visibility set in the Home app, the
+// model, what Wake-on-LAN needs (mac, broadcast), and what to restore after picture off.
 // Used by the plugin and by the Test button of the settings page.
 
 const fs = require('fs');
@@ -25,17 +25,19 @@ function writeStored(file, stored) {
     fs.writeFileSync(file, JSON.stringify(stored, null, 2));
 }
 
-// Take over the MAC address and network the television reports: network from
-// getNetwork, systemMac from getInformation. Returns whether anything changed.
-// A network it does not report does not erase the one known for the same MAC.
-function learnWake(stored, network, systemMac) {
+// Take over what the television reports: network from getNetwork, model and mac
+// from getInformation. Returns whether anything changed. What it does not report
+// does not erase what is known, except the network of another MAC address.
+function learn(stored, network, { model, mac: systemMac }) {
+    const before = JSON.stringify(stored);
+    if (model) stored.model = model;
     const mac = parseMac(network.mac) ? network.mac : systemMac;
-    if (!parseMac(mac)) return false;
-    const same = parseMac(mac) === parseMac(stored.mac);
-    const broadcast = broadcastAddress(network.address, network.netmask) ?? (same ? stored.broadcast : undefined);
-    if (same && broadcast === stored.broadcast) return false;
-    Object.assign(stored, { mac, broadcast });
-    return true;
+    if (parseMac(mac)) {
+        const known = parseMac(mac) === parseMac(stored.mac) ? stored.broadcast : undefined;
+        stored.broadcast = broadcastAddress(network.address, network.netmask) ?? known;
+        stored.mac = mac;
+    }
+    return JSON.stringify(stored) !== before;
 }
 
-module.exports = { storedFile, readStored, writeStored, learnWake };
+module.exports = { storedFile, readStored, writeStored, learn };

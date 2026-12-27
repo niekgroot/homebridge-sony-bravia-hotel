@@ -1,22 +1,29 @@
 // Server side of the custom settings page. Its test only reads from the
 // television (status, model, MAC address, inputs): it never sends a command that
-// changes the television, so testing cannot turn it on. It saves the MAC address
-// and network it reads where the plugin keeps them, for Wake-on-LAN.
+// changes the television, so testing cannot turn it on. It saves the model,
+// MAC address and network it reads where the plugin keeps them.
 const net = require('node:net');
 const { HomebridgePluginUiServer, RequestError } = require('@homebridge/plugin-ui-utils');
 const { Bravia, BraviaConnectionError, INPUT_SOURCES, PICTURE_OFF } = require('../Bravia.js');
-const { storedFile, readStored, writeStored, learnWake } = require('../StoredSettings.js');
+const { storedFile, readStored, writeStored, learn } = require('../StoredSettings.js');
+const { wakeInterfaces } = require('../WakeOnLan.js');
 
 const HOSTNAME_PATTERN = /^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:\.(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?))*\.?$/;
 
 const SOURCES = Object.entries(INPUT_SOURCES).map(([source, { label }]) => ({ source, label }));
 const sourceOf = uri => Object.keys(INPUT_SOURCES).find(source => INPUT_SOURCES[source].uri === uri);
 
+const known = ({ model = '', mac = '' }) => ({ model, mac });
+
 class SonyBraviaHotelUiServer extends HomebridgePluginUiServer {
     constructor() {
         super();
         this.onRequest('/sources', () => SOURCES);
         this.onRequest('/test', this.test.bind(this));
+        this.onRequest('/interfaces', () => wakeInterfaces());
+        // The model and MAC address saved for a television, which it need not be on for
+        this.onRequest('/known', ({ host, port }) =>
+            known(readStored(storedFile(this.homebridgeStoragePath, String(host), port))));
         this.ready();
     }
 
@@ -44,8 +51,7 @@ class SonyBraviaHotelUiServer extends HomebridgePluginUiServer {
                 volume: status.volume,
                 mute: status.mute,
                 inputLabel: status.inputTitle,
-                model: information.model ?? '',
-                mac: this.saveWake(host, port, network, information.mac),
+                ...this.save(host, port, network, information),
                 inputs: inputs.map(({ title, uri }) => ({ title, source: sourceOf(uri) })).filter(input => input.source)
             };
         } catch (error) {
@@ -58,17 +64,17 @@ class SonyBraviaHotelUiServer extends HomebridgePluginUiServer {
         }
     }
 
-    // Save the MAC address and network the television reported, for Wake-on-LAN.
-    // Returns the MAC address known, now or from before.
-    saveWake(host, port, network, systemMac) {
+    // Save the model, MAC address and network the television reported. Returns the
+    // model and MAC address known, now or from before.
+    save(host, port, network, information) {
         const file = storedFile(this.homebridgeStoragePath, host, port);
         const stored = readStored(file);
         try {
-            if (learnWake(stored, network, systemMac)) writeStored(file, stored);
+            if (learn(stored, network, information)) writeStored(file, stored);
         } catch (error) {
-            console.error(`Could not save the network of ${host}: ${error.message}`);
+            console.error(`Could not save what ${host} reported: ${error.message}`);
         }
-        return stored.mac ?? '';
+        return known(stored);
     }
 }
 

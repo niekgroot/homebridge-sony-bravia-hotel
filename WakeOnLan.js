@@ -3,6 +3,7 @@
 
 const dgram = require('dgram');
 const net = require('net');
+const os = require('os');
 
 const PORT = 9;
 
@@ -23,6 +24,14 @@ function broadcastAddress(address, netmask) {
     if (net.isIPv4(address) === false || net.isIPv4(netmask) === false) return undefined;
     const mask = netmask.split('.').map(Number);
     return address.split('.').map((part, index) => (Number(part) & mask[index]) | (~mask[index] & 0xFF)).join('.');
+}
+
+// This server's network interfaces that can broadcast: [{ name, address, broadcast }]
+function wakeInterfaces() {
+    return Object.entries(os.networkInterfaces()).flatMap(([name, entries]) => entries
+        .filter(entry => entry.family === 'IPv4' && !entry.internal)
+        .map(({ address, netmask }) => ({ name, address, broadcast: broadcastAddress(address, netmask) }))
+        .filter(({ address, broadcast }) => broadcast !== address));
 }
 
 // Send one magic packet to each address. Fails only if none could be sent.
@@ -47,4 +56,4 @@ async function wake(mac, addresses) {
     }
 }
 
-module.exports = { wake, magicPacket, parseMac, broadcastAddress };
+module.exports = { wake, magicPacket, parseMac, broadcastAddress, wakeInterfaces };

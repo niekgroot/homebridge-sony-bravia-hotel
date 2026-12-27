@@ -1,6 +1,6 @@
 // Custom settings page. Changes are passed to the Homebridge settings window with
 // updatePluginConfig(); its Save button writes them to the config. Testing a
-// television only reads from it, and fills in its MAC address (see ../server.js).
+// television only reads from it, and fills in its MAC address and model (see ../server.js).
 const PLATFORM_NAME = 'SonyBraviaHotel';
 const DEFAULT_NAME = 'Sony Bravia Hotel'; // shown as the log prefix
 const DEFAULTS = { port: 80, pollInterval: 10, timeout: 5 };
@@ -11,6 +11,7 @@ const addTelevisionButton = document.getElementById('add-television');
 
 let configs = null;  // all platform configs of this plugin, as loaded
 let sources = [];    // [{ source, label }] in the order to offer them
+let interfaces = []; // [{ name, address }] of the server, for Wake-on-LAN
 let televisions = [];   // televisions being edited, see fromConfig
 let nextKey = 0;     // keeps each television's test result with it when others are removed
 
@@ -45,7 +46,7 @@ function fromConfig(config = {}) {
         psk: text(config.psk),
         offMode: config.offMode === 'pictureOff' ? 'pictureOff' : 'standby',
         mac: text(config.mac),
-        wakeAddress: text(config.wakeAddress),
+        wakeInterface: text(config.wakeInterface),
         model: text(config.model),
         pollInterval: text(config.pollInterval ?? DEFAULTS.pollInterval),
         timeout: text(config.timeout ?? DEFAULTS.timeout),
@@ -74,7 +75,7 @@ function toConfig(television) {
     if (television.psk) config.psk = television.psk;
     config.offMode = television.offMode;
     if (television.mac.trim()) config.mac = television.mac.trim();
-    if (television.wakeAddress.trim()) config.wakeAddress = television.wakeAddress.trim();
+    if (television.wakeInterface) config.wakeInterface = television.wakeInterface;
     if (television.model.trim()) config.model = television.model.trim();
     const pollInterval = toInteger(television.pollInterval, DEFAULTS.pollInterval);
     if (pollInterval !== DEFAULTS.pollInterval) config.pollInterval = pollInterval;
@@ -177,6 +178,39 @@ function field(television, key, label, { type = 'text', placeholder = '', note =
     ]);
 }
 
+// The server's network interface to send Wake-on-LAN from
+function interfaceField(television) {
+    const id = `television-${television.key}-wakeInterface`;
+    const labels = new Map([['', 'All interfaces']]);
+    // Saved by name, as the address may change; an interface can have several
+    for (const { name } of interfaces) {
+        labels.set(name, `${name} (${interfaces.filter(entry => entry.name === name).map(entry => entry.address).join(', ')})`);
+    }
+    if (!labels.has(television.wakeInterface)) labels.set(television.wakeInterface, `${television.wakeInterface} (not found: all are used)`);
+    const select = element('select', { className: 'form-select', id }, [...labels].map(([value, textContent]) =>
+        element('option', { value, textContent })));
+    select.value = television.wakeInterface;
+    select.addEventListener('change', () => {
+        television.wakeInterface = select.value;
+        edited(television);
+    });
+    return element('div', { className: 'mb-2 col-sm-4' }, [
+        element('label', { className: 'form-label', htmlFor: id, textContent: 'Wake-on-LAN interface' }),
+        select,
+        element('div', { className: 'note mt-1', textContent: 'The Homebridge server\'s, on the television\'s network.' })
+    ]);
+}
+
+// Fill in what is known of a television where its fields are empty
+function fillIn(television, known) {
+    for (const key of ['mac', 'model']) {
+        if (television[key].trim() || !known[key]) continue;
+        television[key] = known[key];
+        const input = document.getElementById(`television-${television.key}-${key}`);
+        if (input) input.value = known[key];
+    }
+}
+
 function testStatus(television) {
     const test = television.test;
     if (!test) return element('div', { className: 'note mt-1', textContent: 'Not tested yet.' });
@@ -184,12 +218,12 @@ function testStatus(television) {
     if (test.state === 'error') return element('div', { className: 'text-danger mt-1', textContent: `Failed: ${test.message}` });
 
     const r = test.result;
+    const problem = (className, textContent) => element('div', { className: `${className} mt-1`, textContent });
+    if (!r.power && !(television.mac.trim() && television.model.trim() && television.inputs.length)) {
+        return problem('text-warning', 'Connected, but in standby. Turn the television on and test again to fill in all its details.');
+    }
     if (!television.mac.trim()) {
-        return element('div', {
-            className: 'text-danger mt-1',
-            textContent: 'Connected, but the MAC address could not be read. ' +
-                `${r.power ? 'Enter' : 'Turn the television on and test again, or enter'} it under Advanced.`
-        });
+        return problem('text-danger', 'Connected, but the MAC address could not be read. Enter it under Advanced.');
     }
     const parts = [r.power ? (r.panelOff ? 'on with its picture off' : 'on') : 'in standby'];
     if (r.inputLabel) parts.push(`input ${r.inputLabel}`);
@@ -339,9 +373,9 @@ function renderTelevision(television, index) {
         element('summary', { textContent: 'Advanced' }),
         element('div', { className: 'row mt-2' }, [
             field(television, 'mac', 'MAC address', { width: 'col-sm-4', note: 'For Wake-on-LAN. Filled in by the test.' }),
-            field(television, 'wakeAddress', 'Wake-on-LAN address', { width: 'col-sm-4', note: 'Empty: this server\'s network, the television\'s network and the television.' }),
+            interfaceField(television),
             field(television, 'port', 'Port', { type: 'number', width: 'col-sm-4' }),
-            field(television, 'model', 'Model', { width: 'col-sm-4', note: 'Empty: as reported by the television.' }),
+            field(television, 'model', 'Model', { width: 'col-sm-4', note: 'Shown in HomeKit. Filled in by the test.' }),
             field(television, 'pollInterval', 'Poll interval (seconds)', { type: 'number', width: 'col-sm-4' }),
             field(television, 'timeout', 'Response timeout (seconds)', { type: 'number', width: 'col-sm-4' })
         ])
@@ -398,10 +432,7 @@ async function testTelevision(television) {
             psk: television.psk
         });
         television.test = { state: 'ok', result };
-        if (result.mac && !television.mac.trim()) {
-            television.mac = result.mac;
-            document.getElementById(`television-${television.key}-mac`).value = result.mac;
-        }
+        fillIn(television, result);
         if (!television.inputs.length) {
             television.inputs = result.inputs.map(({ source }) => ({ name: sourceLabel(source), source }));
         }
@@ -416,10 +447,18 @@ async function testTelevision(television) {
 
 async function load() {
     try {
-        [configs, sources] = await Promise.all([homebridge.getPluginConfig(), homebridge.request('/sources')]);
+        [configs, sources, interfaces] = await Promise.all([
+            homebridge.getPluginConfig(), homebridge.request('/sources'), homebridge.request('/interfaces')
+        ]);
         const config = configs.find(entry => entry.platform === PLATFORM_NAME);
         televisions = (Array.isArray(config?.televisions) ? config.televisions : []).map(fromConfig);
+        const before = JSON.stringify(televisions);
+        await Promise.all(televisions.filter(television => television.host.trim()).map(async television => {
+            const address = { host: television.host.trim(), port: toInteger(television.port, DEFAULTS.port) };
+            fillIn(television, await homebridge.request('/known', address).catch(() => ({})));
+        }));
         render();
+        if (JSON.stringify(televisions) !== before) updateConfig();
         return true;
     } catch (error) {
         setPageStatus(`Could not load the plugin configuration: ${error.message}`, 'error');
