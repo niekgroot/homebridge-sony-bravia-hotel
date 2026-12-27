@@ -1,0 +1,222 @@
+{
+  "pluginAlias": "SonyBraviaHotel",
+  "pluginType": "platform",
+  "singular": true,
+  "customUi": true,
+  "headerDisplay": "Controls Sony BRAVIA televisions in hotel mode over their REST API. Turn on IP Control with a pre-shared key, and Remote Start, on the television. Each television is a separate accessory: add it in the Home app with **Add Accessory**, using the bridge's setup code.",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "title": "Platform name",
+        "type": "string",
+        "default": "Sony Bravia Hotel",
+        "description": "Used as the log prefix."
+      },
+      "televisions": {
+        "title": "Televisions",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "title": "Name",
+              "type": "string",
+              "required": true,
+              "placeholder": "Living Room TV"
+            },
+            "host": {
+              "title": "IP address or hostname",
+              "type": "string",
+              "required": true,
+              "format": "hostname"
+            },
+            "psk": {
+              "title": "Pre-shared key",
+              "type": "string",
+              "required": true,
+              "description": "The key set on the television (IP Control > Pre-Shared Key)."
+            },
+            "offMode": {
+              "title": "When turned off",
+              "type": "string",
+              "default": "standby",
+              "oneOf": [
+                {
+                  "title": "Standby (may leave the network; turned on with Wake-on-LAN)",
+                  "enum": [
+                    "standby"
+                  ]
+                },
+                {
+                  "title": "Picture off and muted (stays on the network, uses more power)",
+                  "enum": [
+                    "pictureOff"
+                  ]
+                }
+              ]
+            },
+            "mac": {
+              "title": "MAC address",
+              "type": "string",
+              "pattern": "^([0-9A-Fa-f]{2}[:.-]?){5}[0-9A-Fa-f]{2}$",
+              "description": "For Wake-on-LAN. Leave empty to use the one the television reports."
+            },
+            "wakeAddress": {
+              "title": "Wake-on-LAN address",
+              "type": "string",
+              "description": "Where to send magic packets. Leave empty to send them to this server's network, the television's network and the television."
+            },
+            "port": {
+              "title": "Port",
+              "type": "integer",
+              "default": 80,
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "model": {
+              "title": "Model",
+              "type": "string",
+              "description": "Shown in HomeKit. Leave empty to use the model the television reports."
+            },
+            "pollInterval": {
+              "title": "Status poll interval (seconds)",
+              "type": "integer",
+              "default": 10,
+              "minimum": 2,
+              "maximum": 300
+            },
+            "timeout": {
+              "title": "Response timeout (seconds)",
+              "type": "integer",
+              "default": 5,
+              "minimum": 1,
+              "maximum": 30
+            },
+            "inputs": {
+              "title": "Inputs",
+              "type": "array",
+              "description": "The inputs to show in HomeKit. Without any, HDMI 1 and HDMI 2 are shown.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "title": "Name",
+                    "type": "string",
+                    "required": true
+                  },
+                  "source": {
+                    "title": "Source",
+                    "type": "string",
+                    "required": true,
+                    "default": "HDMI1",
+                    "oneOf": [
+                      {
+                        "title": "HDMI 1",
+                        "enum": [
+                          "HDMI1"
+                        ]
+                      },
+                      {
+                        "title": "HDMI 2",
+                        "enum": [
+                          "HDMI2"
+                        ]
+                      },
+                      {
+                        "title": "HDMI 3",
+                        "enum": [
+                          "HDMI3"
+                        ]
+                      },
+                      {
+                        "title": "HDMI 4",
+                        "enum": [
+                          "HDMI4"
+                        ]
+                      },
+                      {
+                        "title": "Composite 1",
+                        "enum": [
+                          "COMPOSITE1"
+                        ]
+                      },
+                      {
+                        "title": "Composite 2",
+                        "enum": [
+                          "COMPOSITE2"
+                        ]
+                      },
+                      {
+                        "title": "Component 1",
+                        "enum": [
+                          "COMPONENT1"
+                        ]
+                      },
+                      {
+                        "title": "SCART 1",
+                        "enum": [
+                          "SCART1"
+                        ]
+                      },
+                      {
+                        "title": "Screen Mirroring",
+                        "enum": [
+                          "SCREEN_MIRRORING"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "layout": [
+    "name",
+    {
+      "key": "televisions",
+      "type": "array",
+      "orderable": false,
+      "buttonText": "Add television",
+      "items": [
+        "televisions[].name",
+        "televisions[].host",
+        "televisions[].psk",
+        "televisions[].offMode",
+        {
+          "key": "televisions[].inputs",
+          "type": "array",
+          "orderable": true,
+          "buttonText": "Add input",
+          "items": [
+            {
+              "type": "flex",
+              "flex-flow": "row wrap",
+              "items": [
+                "televisions[].inputs[].name",
+                "televisions[].inputs[].source"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "fieldset",
+          "title": "Advanced",
+          "expandable": true,
+          "items": [
+            "televisions[].mac",
+            "televisions[].wakeAddress",
+            "televisions[].port",
+            "televisions[].model",
+            "televisions[].pollInterval",
+            "televisions[].timeout"
+          ]
+        }
+      ]
+    }
+  ]
+}

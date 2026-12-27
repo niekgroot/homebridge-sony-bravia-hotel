@@ -1,0 +1,26 @@
+<style>
+  /* Small secondary text in the theme's own text colour: Bootstrap's form-text
+     colour is unreadable on the Homebridge dark theme. */
+  .note { font-size: 0.875em; opacity: 0.75; }
+  .input-row { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem; }
+  .input-row .name { flex: 1 1 40%; }
+  .input-row .source { flex: 1 1 40%; }
+  .input-row .btn { flex: 0 0 auto; }
+  details > summary { cursor: pointer; }
+</style>
+<div class="container-fluid">
+  <h2>Sony Bravia Hotel Configuration</h2>
+  <p class="note">
+    For Sony BRAVIA televisions in hotel mode. Turn on IP Control with a pre-shared key, and Remote Start, on the television.
+    After saving and restarting Homebridge, add each television in the Home app with <strong>Add Accessory</strong> →
+    <strong>More options…</strong> and the bridge's setup code. <strong>Test</strong> only reads the television's status:
+    it never turns it on or changes it.
+  </p>
+
+  <div class="mb-2" id="page-status" role="status" aria-live="polite"></div>
+  <div id="televisions"></div>
+  <div class="mb-3">
+    <button class="btn btn-outline-primary" id="add-television" type="button">Add television</button>
+  </div>
+</div>
+<script src="app.js"></script>
