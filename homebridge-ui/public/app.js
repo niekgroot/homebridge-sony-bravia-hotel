@@ -1,6 +1,6 @@
 // Custom settings page. Changes are passed to the Homebridge settings window with
 // updatePluginConfig(); its Save button writes them to the config. Testing a
-// television only reads from it (see ../server.js).
+// television only reads from it, and saves its MAC address (see ../server.js).
 const PLATFORM_NAME = 'SonyBraviaHotel';
 const DEFAULT_NAME = 'Sony Bravia Hotel'; // shown as the log prefix
 const DEFAULTS = { port: 80, pollInterval: 10, timeout: 5 };
@@ -188,8 +188,32 @@ function testStatus(television) {
     const parts = [r.power ? (r.panelOff ? 'on with its picture off' : 'on') : 'in standby'];
     if (r.inputLabel) parts.push(`input ${r.inputLabel}`);
     if (r.volume !== null) parts.push(`volume ${r.volume}${r.mute ? ', muted' : ''}`);
-    const about = [r.model, r.mac && `MAC address ${r.mac}`].filter(Boolean).join(', ');
-    return element('div', { className: 'text-success mt-1', textContent: `OK: ${about || 'connected'}. Now ${parts.join(', ')}.` });
+    return element('div', {}, [
+        element('div', { className: 'text-success mt-1', textContent: `OK: ${r.model || 'connected'}. Now ${parts.join(', ')}.` }),
+        macStatus(television, r)
+    ]);
+}
+
+// The MAC address after a test, which is what the plugin can wake it with
+function macStatus(television, { mac, macSaved }) {
+    const own = television.mac.trim();
+    if (own) {
+        const differs = mac && own.replace(/[^0-9a-f]/gi, '').toLowerCase() !== mac.replace(/[^0-9a-f]/gi, '').toLowerCase();
+        return element('div', {
+            className: differs ? 'text-warning mt-1' : 'note mt-1',
+            textContent: `MAC address: ${own}, set under Advanced.${differs ? ` The television reports ${mac}.` : ''}`
+        });
+    }
+    if (!mac) {
+        return element('div', {
+            className: 'text-warning mt-1',
+            textContent: 'MAC address: not known yet, so it cannot be woken from standby. Turn the television on and test again.'
+        });
+    }
+    return element('div', {
+        className: macSaved ? 'text-success mt-1' : 'text-warning mt-1',
+        textContent: `MAC address: ${mac}${macSaved ? ', saved for Wake-on-LAN.' : '. It could not be saved: see the Homebridge log.'}`
+    });
 }
 
 function renderInputs(television) {

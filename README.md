@@ -12,24 +12,57 @@ With it, you can control the television from the Apple Home app, the Remote in C
 - Navigate its menus with the Remote (arrows, select, back, info, play/pause) and open its home menu with **View TV Settings**.
 - See changes made on the television itself or with its remote.
 
-It is written for the API of a KD-65X7000G in hotel mode, which supports fewer methods than Sony [documents](https://pro-bravia.sony.net/remote-display-control/rest-api/reference/) for its professional displays. Other models may differ.
+It was tested with a KD-65X7000G and a KDL-42W800B. These support fewer methods than Sony [documents](https://pro-bravia.sony.net/remote-display-control/rest-api/reference/) for its professional displays, and other models may differ.
+
+### Protocol
+
+The plugin uses:
+
+- Sony's **BRAVIA REST API**: JSON over HTTP on port 80 (`/sony/system`, `/sony/audio`, `/sony/avContent`), with the pre-shared key in the `X-Auth-PSK` header. This is used for power, picture, volume, mute, inputs and status.
+- **IRCC-IP**: remote control codes, sent over HTTP to `/sony/IRCC` with the same key. This is used for the Remote's keys.
+- **Wake-on-LAN**: to turn on a television in standby.
+
+It does **not** use **Simple IP Control**, Sony's separate protocol on TCP port 20060. Turning that on is not needed, and is not enough for this plugin. Pairing with a PIN code is not supported either: only a pre-shared key.
+
+HTTP is not encrypted, so the key can be read on the network. Do not use a password you use elsewhere.
 
 ### Television setup
 
-To turn on hotel mode, with the television off, press **i+**, **Mute**, **Vol+**, **Power** on its remote. Its settings are then under **Home** → **Settings** → **Hotel Mode**. (**i+**, **Mute**, **Vol-**, **Power** returns to normal mode.) Menu names vary by model:
+These settings are needed. Menu names vary by model:
 
-- **IP Control**: turn on, with authentication by **Pre-Shared Key**, and set a key. Set the same key in the plugin.
-- **Remote Start**: turn on, so the television can be turned on from standby over the network. In tests on a KD-65X7000G, Wake-on-LAN did not work without it; with it, the television answered 1 second after being woken, or 7 seconds when turned on again just after it was turned off.
-- A fixed IP address for the television is recommended.
+| Setting on the television | Value | Without it |
+|---|---|---|
+| **IP Control** → **Authentication** | An option that includes **Pre-Shared Key** | The television refuses the plugin |
+| **IP Control** → **Pre-Shared Key** | A key of your choice, the same as in the plugin | The log says that the television refused the key; only on or standby can be read |
+| **Remote Start** | On | The television may turn off but not on again: a KD-65X7000G did not respond to Wake-on-LAN without it |
+| IP address | Fixed, or reserved in the DHCP server | The plugin loses the television when its address changes |
+
+#### First-time setup
+
+1. Turn the television **on**.
+2. In the plugin's settings, enter its address and key, and press **Test**. It should show the model, the current input, and the MAC address as **saved for Wake-on-LAN**: the plugin can now wake the television. If the MAC address is not known, turn the television on and test again.
+3. Save, and restart Homebridge.
+4. [Add the television to the Home app](#adding-the-television-to-the-home-app).
+5. Check that it wakes, which **Test** cannot: turn it off from the Home app, wait two minutes, and turn it on again. If it stays off, check **Remote Start**.
+
+#### Hotel mode
+
+The plugin is made for televisions in hotel mode, where these settings are under **Home** → **Settings** → **Hotel Mode**. It does not check the mode, only that the API answers and accepts the key; normal mode was not tested. Press these buttons one after the other on the television's own remote:
+
+| To | Television is | Buttons |
+|---|---|---|
+| Enter hotel mode | Off | **i+**, **Mute**, **Vol+**, **Power** |
+| Open the hotel mode settings, when in hotel mode | On | **i+**, **Mute**, **Vol+**, **Home** |
+| Return to normal mode | Off | **i+**, **Mute**, **Vol-**, **Power** |
 
 ### Standby or picture off
 
-A television in standby may leave the network (a KD-65X7000G did within 6 seconds, came back by itself for about 12 seconds after a minute, and then left again). Off the network, it cannot be asked for its state, and only Wake-on-LAN can turn it on. **When turned off** (`offMode`) chooses what turning off from HomeKit does:
+A television in standby may leave the network (a KD-65X7000G did within 6 seconds, came back by itself for about 12 seconds after a minute, and then left again). Off the network, it cannot be asked for its state, and only Wake-on-LAN can turn it on. Other models stay on the network but refuse to be turned on over the REST API (a KDL-42W800B replies "power on not supported"): the plugin wakes these with Wake-on-LAN too. **When turned off** (`offMode`) chooses what turning off from HomeKit does:
 
 | | `standby` (default) | `pictureOff` |
 |---|---|---|
 | Turning off | The television's own standby | The panel is turned off (the power saving mode "picture off") and the sound muted; the television stays on |
-| Turning on | Wake-on-LAN if it does not answer, then power on | The previous power saving mode and sound are restored |
+| Turning on | Power on, or Wake-on-LAN if it does not answer or refuses | The previous power saving mode and sound are restored |
 | State while off | Shown as off when it reports standby or does not answer | Reported by the television, which stays on the network |
 | Power use while off | Standby | More than standby, as only the panel is off |
 | Connected devices | See the television turn off | See a television that is on: they may keep playing |
@@ -38,7 +71,14 @@ In both modes a television with its picture off is shown as off, one that does n
 
 ### Wake-on-LAN across networks
 
-The plugin reads the television's MAC address and network when it first reaches it, and keeps them, so the television must be on once while Homebridge runs (or set `mac`). It sends magic packets, UDP port 9, to:
+The plugin reads the television's MAC address and network from the television, when you press **Test**, and the first time it finds it on after each start of Homebridge. It keeps them in `sony-bravia-hotel/` in the Homebridge storage folder, so they are still known after a restart with the television off. A MAC address set in `mac` is used instead of the one read.
+
+Turn the television on and press **Test** again:
+
+- after adding it, or after changing its `host` or `port`, as what was read is kept per address;
+- after replacing it, or changing it between Wi-Fi and cable, as these have different MAC addresses. Then restart Homebridge, which loads them when it starts.
+
+The plugin sends magic packets, UDP port 9, to:
 
 - `255.255.255.255`: reaches a television on the Homebridge server's own network.
 - The television network's broadcast address: reaches it on another network only if the router forwards directed broadcasts, which is usually off.
@@ -51,7 +91,7 @@ Set `wakeAddress` to send them to one address instead. In a Docker container wit
 Configure the plugin in the Homebridge Config UI. Its settings page has a card per television, with:
 
 - **Name**, **IP address or hostname**, **Pre-shared key** and **When turned off**.
-- **Test**, which reads the television's status, model, MAC address and inputs, and shows them or the error. It only reads: it never turns the television on or changes it. The page tests each television when it opens.
+- **Test**, which reads the television's status, model, MAC address and inputs, and shows them or the error. It never turns the television on or changes it, and saves only the MAC address and network, for [Wake-on-LAN](#wake-on-lan-across-networks). The page tests each television when it opens.
 - **Inputs**: a name and a source each, in the order HomeKit shows them. After a test, the inputs the television has can be added with one click.
 - **Advanced**: MAC address, Wake-on-LAN address, port, model, poll interval and response timeout.
 
@@ -147,6 +187,7 @@ Commands: `status`, `info`, `inputs`, `power on|off`, `picture on|off`, `volume 
 - `televisionAccessory.js`: the television, speaker and input services, polling, power and HomeKit handlers.
 - `Bravia.js`: the client for the REST API and remote control codes.
 - `WakeOnLan.js`: magic packets.
+- `StoredSettings.js`: what is kept per television in the Homebridge storage folder.
 - `bravia-cli.js`: command-line connection check.
-- `homebridge-ui/`: the settings page (`public/`) and its server (`server.js`), which runs the read-only test.
+- `homebridge-ui/`: the settings page (`public/`) and its server (`server.js`), which runs the test.
 - `config.schema.json`: the configuration schema.

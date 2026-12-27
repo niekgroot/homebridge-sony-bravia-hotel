@@ -6,16 +6,19 @@
 // Off is one of two things, by the offMode setting:
 //   standby     the television's own standby. It may leave the network, so it is
 //               turned on with Wake-on-LAN, and one that does not answer is
-//               shown as off.
+//               shown as off. Some models stay on the network but refuse to be
+//               turned on over the REST API: these are woken the same way.
 //   pictureOff  the television stays on, with its panel off and its sound muted,
 //               so it stays on the network and can always be reached.
 // Whatever the setting, a television with its panel off is shown as off, and
 // turning on works from both.
 
-const fs = require('fs');
-const path = require('path');
-const { Bravia, BraviaApiError, BraviaConnectionError, INPUT_SOURCES, KEYS, PICTURE_OFF, NO_SUCH_METHOD } = require('./Bravia.js');
-const { wake, parseMac, broadcastAddress } = require('./WakeOnLan.js');
+const {
+    Bravia, BraviaApiError, BraviaConnectionError,
+    INPUT_SOURCES, KEYS, PICTURE_OFF, NO_SUCH_METHOD, POWER_ON_UNSUPPORTED
+} = require('./Bravia.js');
+const { storedFile, readStored, writeStored, learnWake } = require('./StoredSettings.js');
+const { wake, parseMac } = require('./WakeOnLan.js');
 
 const DEFAULT_INPUTS = [
     { name: 'HDMI 1', source: 'HDMI1' },
@@ -43,6 +46,9 @@ const POLL_FAILURES = 2;
 const WAKE_MS = 120000;
 const WAKE_TRY_MS = 2000;
 const WAKE_PAUSE_MS = 1000;
+// A television that answers in standby may still be about to wake, for this long
+// after the last magic packet
+const WAKE_SETTLE_MS = 8000;
 
 // Retries for selecting an input while the television is still turning on
 const INPUT_RETRIES = 8;
@@ -84,9 +90,8 @@ class BraviaTelevision {
         this.inputSelection = 0; // to abandon an older input retry loop
         this.playing = false; // for Play/Pause, as there are separate keys
 
-        this.storageFile = path.join(platform.api.user.storagePath(), 'sony-bravia-hotel',
-            `${config.host.replace(/[^A-Za-z0-9.-]/g, '_')}-${config.port || 80}.json`);
-        this.stored = this.loadStored();
+        this.storageFile = storedFile(platform.api.user.storagePath(), config.host, config.port);
+        this.stored = readStored(this.storageFile);
 
         this.inputs = this.configuredInputs();
         this.setUpServices();
@@ -353,11 +358,7 @@ class BraviaTelevision {
                 if (error instanceof BraviaConnectionError) throw error;
                 return {};
             });
-            const mac = parseMac(network.mac) ? network.mac : systemMac;
-            const broadcast = broadcastAddress(network.address, network.netmask);
-            if (parseMac(mac) && (mac !== this.stored.mac || broadcast !== this.stored.broadcast)) {
-                this.store(stored => Object.assign(stored, { mac, broadcast }));
-            }
+            if (learnWake(this.stored, network, systemMac)) this.store();
             if (model && !this.config.model) info.updateCharacteristic(C.Model, model);
             if (serial || this.mac()) info.updateCharacteristic(C.SerialNumber, serial || this.mac());
             this.informationRead = true;
@@ -413,12 +414,13 @@ class BraviaTelevision {
                 this.update();
                 return;
             } catch (error) {
-                if (!(error instanceof BraviaConnectionError)) throw error;
-                this.log.debug(`${this.label}: no answer (${error.message}), waking it`);
+                const refused = error instanceof BraviaApiError && error.code === POWER_ON_UNSUPPORTED;
+                if (!refused && !(error instanceof BraviaConnectionError)) throw error;
+                this.log.debug(`${this.label}: not turned on (${error.message}), waking it`);
             }
         }
         if (!this.mac()) {
-            throw new Error('it does not answer, and its MAC address is not known yet to wake it: turn it on once, or set the MAC address');
+            throw new Error('it has to be woken, and its MAC address is not known yet: turn it on once, or set the MAC address');
         }
         await wake(this.mac(), this.wakeAddresses());
         this.setPowerTarget(true);
@@ -501,11 +503,16 @@ class BraviaTelevision {
     // Turned off while it was being woken: magic packets were sent, so it may
     // still come up
     async turnOffWhenAwake(change) {
-        const until = Date.now() + WAKE_MS;
+        const started = Date.now();
+        const until = started + WAKE_MS;
         while (Date.now() < until && change === this.powerChange) {
             try {
-                await this.tv.getPower(WAKE_TRY_MS);
+                const on = await this.tv.getPower(WAKE_TRY_MS);
                 if (change !== this.powerChange) return false;
+                if (!on && Date.now() - started < WAKE_SETTLE_MS) {
+                    await delay(WAKE_PAUSE_MS);
+                    continue;
+                }
                 if (this.offMode === PICTURE_OFF) await this.hidePicture();
                 else await this.tv.setPower(false);
                 return false;
@@ -717,20 +724,10 @@ class BraviaTelevision {
     // --- Kept across restarts: names and visibility set in HomeKit, the MAC and
     // broadcast address, and what to restore after picture off ---
 
-    loadStored() {
-        try {
-            const stored = JSON.parse(fs.readFileSync(this.storageFile, 'utf8'));
-            return { ...stored, inputs: stored.inputs || {} };
-        } catch {
-            return { inputs: {} };
-        }
-    }
-
     store(change) {
-        change(this.stored);
+        change?.(this.stored);
         try {
-            fs.mkdirSync(path.dirname(this.storageFile), { recursive: true });
-            fs.writeFileSync(this.storageFile, JSON.stringify(this.stored, null, 2));
+            writeStored(this.storageFile, this.stored);
         } catch (error) {
             this.log.warn(`${this.label}: could not save its settings: ${error.message}`);
         }

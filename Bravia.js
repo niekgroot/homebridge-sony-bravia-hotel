@@ -45,6 +45,7 @@ const KEYS = {
 
 const PICTURE_OFF = 'pictureOff';
 const NO_SUCH_METHOD = 12;
+const POWER_ON_UNSUPPORTED = 15; // the reply to power on from a KDL-42W800B in standby
 
 class BraviaError extends Error {}
 
@@ -272,5 +273,5 @@ class Bravia {
 
 module.exports = {
     Bravia, BraviaError, BraviaApiError, BraviaAuthError, BraviaConnectionError,
-    INPUT_SOURCES, KEYS, PICTURE_OFF, NO_SUCH_METHOD
+    INPUT_SOURCES, KEYS, PICTURE_OFF, NO_SUCH_METHOD, POWER_ON_UNSUPPORTED
 };
