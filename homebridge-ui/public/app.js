@@ -181,22 +181,20 @@ function testStatus(television) {
     const test = television.test;
     if (!test) return element('div', { className: 'note mt-1', textContent: 'Not tested yet.' });
     if (test.state === 'testing') return element('div', { className: 'note mt-1', textContent: 'Testing…' });
-    const noMac = television.host.trim() && !television.mac.trim() ? element('div', {
-        className: 'text-danger mt-1',
-        textContent: 'MAC address unknown: turn the television on for the first connection and test again, or enter it under Advanced.'
-    }) : null;
-    if (test.state === 'error') {
-        return element('div', {}, [element('div', { className: 'text-danger mt-1', textContent: `Failed: ${test.message}` }), noMac]);
-    }
+    if (test.state === 'error') return element('div', { className: 'text-danger mt-1', textContent: `Failed: ${test.message}` });
 
     const r = test.result;
+    if (!television.mac.trim()) {
+        return element('div', {
+            className: 'text-danger mt-1',
+            textContent: 'Connected, but the MAC address could not be read. ' +
+                `${r.power ? 'Enter' : 'Turn the television on and test again, or enter'} it under Advanced.`
+        });
+    }
     const parts = [r.power ? (r.panelOff ? 'on with its picture off' : 'on') : 'in standby'];
     if (r.inputLabel) parts.push(`input ${r.inputLabel}`);
     if (r.volume !== null) parts.push(`volume ${r.volume}${r.mute ? ', muted' : ''}`);
-    return element('div', {}, [
-        element('div', { className: 'text-success mt-1', textContent: `OK: ${r.model || 'connected'}. Now ${parts.join(', ')}.` }),
-        noMac
-    ]);
+    return element('div', { className: 'text-success mt-1', textContent: `OK: ${r.model || 'connected'}. Now ${parts.join(', ')}.` });
 }
 
 function renderInputs(television) {

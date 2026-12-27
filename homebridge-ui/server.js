@@ -52,7 +52,7 @@ class SonyBraviaHotelUiServer extends HomebridgePluginUiServer {
             const message = error.code === 'ENOTFOUND'
                 ? `${host} is not a known hostname.`
                 : error instanceof BraviaConnectionError
-                    ? `${error.message}. The television may be in standby, off the network: turn it on and test again.`
+                    ? `could not connect to ${host}. The television may be in standby or off the network: turn it on and test again.`
                     : `${error.message}.`;
             throw new RequestError(message, { status: 502 });
         }
