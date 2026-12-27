@@ -6,7 +6,6 @@ const net = require('node:net');
 const { HomebridgePluginUiServer, RequestError } = require('@homebridge/plugin-ui-utils');
 const { Bravia, BraviaConnectionError, INPUT_SOURCES, PICTURE_OFF } = require('../Bravia.js');
 const { storedFile, readStored, writeStored, learnWake } = require('../StoredSettings.js');
-const { parseMac } = require('../WakeOnLan.js');
 
 const HOSTNAME_PATTERN = /^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:\.(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?))*\.?$/;
 
@@ -46,7 +45,7 @@ class SonyBraviaHotelUiServer extends HomebridgePluginUiServer {
                 mute: status.mute,
                 inputLabel: status.inputTitle,
                 model: information.model ?? '',
-                ...this.saveWake(host, port, network, information.mac),
+                mac: this.saveWake(host, port, network, information.mac),
                 inputs: inputs.map(({ title, uri }) => ({ title, source: sourceOf(uri) })).filter(input => input.source)
             };
         } catch (error) {
@@ -59,19 +58,17 @@ class SonyBraviaHotelUiServer extends HomebridgePluginUiServer {
         }
     }
 
-    // Save what Wake-on-LAN needs, if the television reported it. Returns the
-    // MAC address known, now or from before, and whether it is saved.
+    // Save the MAC address and network the television reported, for Wake-on-LAN.
+    // Returns the MAC address known, now or from before.
     saveWake(host, port, network, systemMac) {
-        let stored = { inputs: {} };
+        const file = storedFile(this.homebridgeStoragePath, host, port);
+        const stored = readStored(file);
         try {
-            const file = storedFile(this.homebridgeStoragePath, host, port);
-            stored = readStored(file);
             if (learnWake(stored, network, systemMac)) writeStored(file, stored);
-            return { mac: stored.mac ?? '', macSaved: Boolean(parseMac(stored.mac)) };
         } catch (error) {
-            console.error(`Could not save the MAC address of ${host}: ${error.message}`);
-            return { mac: stored.mac ?? '', macSaved: false };
+            console.error(`Could not save the network of ${host}: ${error.message}`);
         }
+        return stored.mac ?? '';
     }
 }
 

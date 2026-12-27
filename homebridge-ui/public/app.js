@@ -1,10 +1,9 @@
 // Custom settings page. Changes are passed to the Homebridge settings window with
 // updatePluginConfig(); its Save button writes them to the config. Testing a
-// television only reads from it, and saves its MAC address (see ../server.js).
+// television only reads from it, and fills in its MAC address (see ../server.js).
 const PLATFORM_NAME = 'SonyBraviaHotel';
 const DEFAULT_NAME = 'Sony Bravia Hotel'; // shown as the log prefix
 const DEFAULTS = { port: 80, pollInterval: 10, timeout: 5 };
-const NEW_DISPLAY_INPUTS = [{ name: 'HDMI 1', source: 'HDMI1' }, { name: 'HDMI 2', source: 'HDMI2' }];
 
 const container = document.getElementById('televisions');
 const pageStatus = document.getElementById('page-status');
@@ -182,7 +181,13 @@ function testStatus(television) {
     const test = television.test;
     if (!test) return element('div', { className: 'note mt-1', textContent: 'Not tested yet.' });
     if (test.state === 'testing') return element('div', { className: 'note mt-1', textContent: 'Testing…' });
-    if (test.state === 'error') return element('div', { className: 'text-danger mt-1', textContent: `Failed: ${test.message}` });
+    const noMac = television.host.trim() && !television.mac.trim() ? element('div', {
+        className: 'text-danger mt-1',
+        textContent: 'MAC address unknown: turn the television on for the first connection and test again, or enter it under Advanced.'
+    }) : null;
+    if (test.state === 'error') {
+        return element('div', {}, [element('div', { className: 'text-danger mt-1', textContent: `Failed: ${test.message}` }), noMac]);
+    }
 
     const r = test.result;
     const parts = [r.power ? (r.panelOff ? 'on with its picture off' : 'on') : 'in standby'];
@@ -190,30 +195,8 @@ function testStatus(television) {
     if (r.volume !== null) parts.push(`volume ${r.volume}${r.mute ? ', muted' : ''}`);
     return element('div', {}, [
         element('div', { className: 'text-success mt-1', textContent: `OK: ${r.model || 'connected'}. Now ${parts.join(', ')}.` }),
-        macStatus(television, r)
+        noMac
     ]);
-}
-
-// The MAC address after a test, which is what the plugin can wake it with
-function macStatus(television, { mac, macSaved }) {
-    const own = television.mac.trim();
-    if (own) {
-        const differs = mac && own.replace(/[^0-9a-f]/gi, '').toLowerCase() !== mac.replace(/[^0-9a-f]/gi, '').toLowerCase();
-        return element('div', {
-            className: differs ? 'text-warning mt-1' : 'note mt-1',
-            textContent: `MAC address: ${own}, set under Advanced.${differs ? ` The television reports ${mac}.` : ''}`
-        });
-    }
-    if (!mac) {
-        return element('div', {
-            className: 'text-warning mt-1',
-            textContent: 'MAC address: not known yet, so it cannot be woken from standby. Turn the television on and test again.'
-        });
-    }
-    return element('div', {
-        className: macSaved ? 'text-success mt-1' : 'text-warning mt-1',
-        textContent: `MAC address: ${mac}${macSaved ? ', saved for Wake-on-LAN.' : '. It could not be saved: see the Homebridge log.'}`
-    });
 }
 
 function renderInputs(television) {
@@ -221,7 +204,7 @@ function renderInputs(television) {
         element('div', { className: 'form-label', textContent: 'Inputs' }),
         element('div', {
             className: 'note mb-2',
-            textContent: 'Shown in this order. After a test, the television\'s own inputs can be added.'
+            textContent: 'Shown in this order. The first test adds all the television\'s inputs: remove those you do not want.'
         })
     ]);
 
@@ -275,7 +258,7 @@ function renderInputs(television) {
     });
 
     if (!television.inputs.length) {
-        box.append(element('div', { className: 'note mb-2', textContent: 'No inputs: HDMI 1 and HDMI 2 are shown.' }));
+        box.append(element('div', { className: 'note mb-2', textContent: 'No inputs yet: test the television to add them. Without any, HDMI 1 and HDMI 2 are shown.' }));
     }
 
     const buttons = element('div', { className: 'd-flex flex-wrap gap-2' });
@@ -357,7 +340,7 @@ function renderTelevision(television, index) {
     body.append(element('details', { className: 'mb-2' }, [
         element('summary', { textContent: 'Advanced' }),
         element('div', { className: 'row mt-2' }, [
-            field(television, 'mac', 'MAC address', { width: 'col-sm-4', note: 'For Wake-on-LAN. Empty: as reported by the television.' }),
+            field(television, 'mac', 'MAC address', { width: 'col-sm-4', note: 'For Wake-on-LAN. Filled in by the test.' }),
             field(television, 'wakeAddress', 'Wake-on-LAN address', { width: 'col-sm-4', note: 'Empty: this server\'s network, the television\'s network and the television.' }),
             field(television, 'port', 'Port', { type: 'number', width: 'col-sm-4' }),
             field(television, 'model', 'Model', { width: 'col-sm-4', note: 'Empty: as reported by the television.' }),
@@ -417,6 +400,14 @@ async function testTelevision(television) {
             psk: television.psk
         });
         television.test = { state: 'ok', result };
+        if (result.mac && !television.mac.trim()) {
+            television.mac = result.mac;
+            document.getElementById(`television-${television.key}-mac`).value = result.mac;
+        }
+        if (!television.inputs.length) {
+            television.inputs = result.inputs.map(({ source }) => ({ name: sourceLabel(source), source }));
+        }
+        edited(television);
     } catch (error) {
         television.test = { state: 'error', message: error.message };
     }
@@ -440,7 +431,7 @@ async function load() {
 }
 
 addTelevisionButton.addEventListener('click', () => {
-    const television = fromConfig({ inputs: NEW_DISPLAY_INPUTS });
+    const television = fromConfig({});
     televisions.push(television);
     changed();
     document.getElementById(`television-${television.key}-name`)?.focus();

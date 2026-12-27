@@ -60,7 +60,7 @@
               "title": "MAC address",
               "type": "string",
               "pattern": "^([0-9A-Fa-f]{2}[:.-]?){5}[0-9A-Fa-f]{2}$",
-              "description": "For Wake-on-LAN. Leave empty to use the one the television reports."
+              "description": "For Wake-on-LAN. Filled in by the test."
             },
             "wakeAddress": {
               "title": "Wake-on-LAN address",

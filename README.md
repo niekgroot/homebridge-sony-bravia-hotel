@@ -40,7 +40,7 @@ These settings are needed. Menu names vary by model:
 #### First-time setup
 
 1. Turn the television **on**.
-2. In the plugin's settings, enter its address and key, and press **Test**. It should show the model, the current input, and the MAC address as **saved for Wake-on-LAN**: the plugin can now wake the television. If the MAC address is not known, turn the television on and test again.
+2. In the plugin's settings, enter its address and key, and press **Test**. It should show the model and current input, add its inputs, and fill in the MAC address under **Advanced**, which is needed to wake the television. Remove the inputs you do not want. If it shows an error in red, turn the television on and test again, or enter the MAC address yourself.
 3. Save, and restart Homebridge.
 4. [Add the television to the Home app](#adding-the-television-to-the-home-app).
 5. Check that it wakes, which **Test** cannot: turn it off from the Home app, wait two minutes, and turn it on again. If it stays off, check **Remote Start**.
@@ -71,12 +71,7 @@ In both modes a television with its picture off is shown as off, one that does n
 
 ### Wake-on-LAN across networks
 
-The plugin reads the television's MAC address and network from the television, when you press **Test**, and the first time it finds it on after each start of Homebridge. It keeps them in `sony-bravia-hotel/` in the Homebridge storage folder, so they are still known after a restart with the television off. A MAC address set in `mac` is used instead of the one read.
-
-Turn the television on and press **Test** again:
-
-- after adding it, or after changing its `host` or `port`, as what was read is kept per address;
-- after replacing it, or changing it between Wi-Fi and cable, as these have different MAC addresses. Then restart Homebridge, which loads them when it starts.
+Waking needs the television's MAC address. **Test** fills it in if the field is empty, and saves the television's network, so the television must be on for the first test. After replacing the television, or changing it between Wi-Fi and cable, clear the MAC address and test again, as it will be different.
 
 The plugin sends magic packets, UDP port 9, to:
 
@@ -91,8 +86,8 @@ Set `wakeAddress` to send them to one address instead. In a Docker container wit
 Configure the plugin in the Homebridge Config UI. Its settings page has a card per television, with:
 
 - **Name**, **IP address or hostname**, **Pre-shared key** and **When turned off**.
-- **Test**, which reads the television's status, model, MAC address and inputs, and shows them or the error. It never turns the television on or changes it, and saves only the MAC address and network, for [Wake-on-LAN](#wake-on-lan-across-networks). The page tests each television when it opens.
-- **Inputs**: a name and a source each, in the order HomeKit shows them. After a test, the inputs the television has can be added with one click.
+- **Test**, which reads the television's status, model, MAC address and inputs, and shows them or the error. It fills in the MAC address if that is empty. It never turns the television on or changes it. The page tests each television when it opens.
+- **Inputs**: a name and a source each, in the order HomeKit shows them. If there are none, **Test** adds all the television has: remove those you do not want. Inputs it found that are not in the list are shown in green, to add with one click.
 - **Advanced**: MAC address, Wake-on-LAN address, port, model, poll interval and response timeout.
 
 Notes below a television say what is wrong with it, such as a missing address or key, or a source chosen twice. A television without a name or address is not saved. Save with the settings window's Save button, then restart Homebridge for the plugin to use the changes.
@@ -125,7 +120,7 @@ In the Homebridge config, the settings are stored as:
 | `psk` | | The pre-shared key set on the television. |
 | `offMode` | `standby` | `standby` or `pictureOff`; see above. |
 | `inputs` | HDMI 1, HDMI 2 | Inputs to show, each a `name` and a `source`. |
-| `mac` | as reported | MAC address, for Wake-on-LAN. |
+| `mac` | as reported | MAC address, for Wake-on-LAN. Filled in by **Test**. |
 | `wakeAddress` | see above | Where to send magic packets. |
 | `port` | `80` | Port of the REST API. |
 | `model` | as reported | Model shown in HomeKit. |
