@@ -3,6 +3,7 @@
   "displayName": "Sony Bravia Hotel",
   "name": "homebridge-sony-bravia-hotel",
   "version": "1.0.0",
+  "license": "MIT",
   "description": "Homebridge plugin for Sony BRAVIA televisions in hotel mode, controlled with their REST API",
   "repository": {
     "type": "git",
