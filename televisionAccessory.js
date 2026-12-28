@@ -40,9 +40,9 @@ const POWER_POLL_MS = 2000;
 const POLL_FAILURES = 2;
 
 // Some models leave the network when they go off, come back once for up to about
-// 20 seconds, saying they are on, and leave again. A television that comes back
+// 20 seconds, saying they are on (at once or after standby), and leave again. A television that comes back
 // this soon after it stopped answering is shown as off until it has kept
-// answering for RETURN_STAY_MS. Seen with a KD-65X7000G and a KD-43X7000F, 44 to
+// answering for RETURN_STAY_MS. Seen with a KD-65X7000G and a KD-43X7000F, 42 to
 // 58 seconds after they stopped answering.
 const RETURN_MS = 120000;
 const RETURN_STAY_MS = 30000;
@@ -96,7 +96,7 @@ class BraviaTelevision {
         this.hold = {};
         this.failures = 0; // polls in a row without an answer
         this.goneAt = undefined; // when it last stopped answering
-        this.returnedAt = undefined; // when it came back to the network, while not shown as on for it
+        this.returned = undefined; // { onSince } after it came back to the network, while that may be brief
         this.powerTarget = undefined; // { on, since, until } while turning on or off from HomeKit
         this.powerChange = 0; // counts power changes, to abandon an older one
         this.powerBusy = 0; // power changes being sent: polls are ignored meanwhile
@@ -250,14 +250,10 @@ class BraviaTelevision {
     async answered(status) {
         this.failures = 0;
         const cameBack = this.state.reachable === false;
-        const wasReturning = this.returnedAt !== undefined;
         const panelOff = status.savingMode === PICTURE_OFF;
         const returning = this.onlyReturning(status.power && !panelOff, cameBack);
-        if (returning && !wasReturning) {
-            this.log.info(`${this.label}: answers again after ${Math.round((Date.now() - this.goneAt) / 1000)} seconds; ` +
-                `shown as off unless it keeps answering for ${RETURN_STAY_MS / 1000} seconds`);
-        } else if (this.state.reachable !== true) {
-            this.log.info(`${this.label}: connected to ${this.config.host}`);
+        if (this.state.reachable !== true) {
+            this.log.info(`${this.label}: connected to ${this.config.host}, ${status.power ? 'on' : 'in standby'}`);
         }
         this.state.reachable = true;
 
@@ -281,18 +277,28 @@ class BraviaTelevision {
     }
 
     // Whether a television that says it is on came back to the network only just
-    // after it left, so that it is probably about to leave again
+    // after it left, so that it is probably about to leave again. It may report
+    // standby first, and on some seconds later.
     onlyReturning(on, cameBack) {
         const now = Date.now();
-        if (!on || this.powerTarget) {
-            this.returnedAt = undefined;
-        } else if (cameBack && now - this.goneAt < RETURN_MS) {
-            this.returnedAt = now;
-        } else if (now - this.returnedAt >= RETURN_STAY_MS) {
-            this.log.info(`${this.label}: kept answering, shown as on`);
-            this.returnedAt = undefined;
+        if (this.powerTarget) this.returned = undefined;
+        else if (cameBack && now - this.goneAt < RETURN_MS) this.returned = { onSince: undefined };
+        if (!this.returned) return false;
+        if (!on) {
+            this.returned.onSince = undefined;
+            // It stays in standby on the network
+            if (now - this.goneAt >= RETURN_MS) this.returned = undefined;
+            return false;
         }
-        return this.returnedAt !== undefined;
+        if (this.returned.onSince === undefined) {
+            this.returned.onSince = now;
+            this.log.info(`${this.label}: says it is on, ${Math.round((now - this.goneAt) / 1000)} seconds after it left the network; ` +
+                `shown as off unless it keeps answering for ${RETURN_STAY_MS / 1000} seconds`);
+        } else if (now - this.returned.onSince >= RETURN_STAY_MS) {
+            this.log.info(`${this.label}: kept answering, shown as on`);
+            this.returned = undefined;
+        }
+        return Boolean(this.returned);
     }
 
     // Returns how long to wait before the next poll
@@ -311,12 +317,12 @@ class BraviaTelevision {
             return POWER_POLL_MS;
         }
         this.powerTimedOut();
-        if (this.returnedAt !== undefined) {
+        if (this.returned) {
             this.log.info(`${this.label}: left the network again, still shown as off`);
-            this.returnedAt = undefined;
+            this.returned = undefined;
         } else if (this.state.reachable !== false) {
             if (this.state.reachable) this.goneAt = Date.now();
-            this.log.info(`${this.label}: no answer from ${this.config.host} (${error.message}), shown as off`);
+            this.log.info(`${this.label}: no answer from ${this.config.host} (${error.message})`);
         }
         this.state.reachable = false;
         this.state.power = false;
@@ -329,7 +335,7 @@ class BraviaTelevision {
     setPowerTarget(on) {
         const now = Date.now();
         this.powerTarget = { on, since: now, until: now + POWER_CONFIRM_MS[on ? 'on' : 'off'] };
-        this.returnedAt = undefined;
+        this.returned = undefined;
         this.state.power = on;
     }
 
@@ -384,6 +390,10 @@ class BraviaTelevision {
 
     update() {
         const C = this.Characteristic;
+        if (this.shownPower !== undefined && this.shownPower !== this.state.power) {
+            this.log.info(`${this.label}: shown as ${this.state.power ? 'on' : 'off'}`);
+        }
+        this.shownPower = this.state.power;
         this.service.updateCharacteristic(C.Active, this.state.power ? C.Active.ACTIVE : C.Active.INACTIVE);
         if (this.state.input !== null) this.service.updateCharacteristic(C.ActiveIdentifier, this.state.input);
         if (this.state.volume !== null) this.speaker.updateCharacteristic(C.Volume, this.state.volume);
@@ -454,7 +464,7 @@ class BraviaTelevision {
         if (this.state.reachable !== false) {
             try {
                 // It says it is on, but is about to leave the network
-                if (this.returnedAt !== undefined) await this.tv.setPower(true);
+                if (this.returned?.onSince !== undefined) await this.tv.setPower(true);
                 await this.showPicture();
                 this.setPowerTarget(true);
                 this.update();
