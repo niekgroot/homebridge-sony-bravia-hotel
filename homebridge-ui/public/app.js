@@ -201,10 +201,11 @@ function interfaceField(television) {
     ]);
 }
 
-// Fill in what is known of a television where its fields are empty
-function fillIn(television, known) {
+// Fill in what is known of a television where its fields are empty, or replace
+// what they have
+function fillIn(television, known, replace = false) {
     for (const key of ['mac', 'model']) {
-        if (television[key].trim() || !known[key]) continue;
+        if (!known[key] || (television[key].trim() && !replace)) continue;
         television[key] = known[key];
         const input = document.getElementById(`television-${television.key}-${key}`);
         if (input) input.value = known[key];
@@ -228,7 +229,9 @@ function testStatus(television) {
     const parts = [r.power ? (r.panelOff ? 'on with its picture off' : 'on') : 'in standby'];
     if (r.inputLabel) parts.push(`input ${r.inputLabel}`);
     if (r.volume !== null) parts.push(`volume ${r.volume}${r.mute ? ', muted' : ''}`);
-    return element('div', { className: 'text-success mt-1', textContent: `OK: ${r.model || 'connected'}. Now ${parts.join(', ')}.` });
+    // A television in standby may not list its inputs
+    const kept = test.configure && !r.inputs.length ? ' It did not list its inputs, so those below are kept: turn it on and try again to replace them.' : '';
+    return element('div', { className: 'text-success mt-1', textContent: `OK: ${r.model || 'connected'}. Now ${parts.join(', ')}.${kept}` });
 }
 
 function renderInputs(television) {
@@ -236,7 +239,7 @@ function renderInputs(television) {
         element('div', { className: 'form-label', textContent: 'Inputs' }),
         element('div', {
             className: 'note mb-2',
-            textContent: 'Shown in this order. The first test adds all the television\'s inputs: remove those you do not want.'
+            textContent: 'Shown in this order. Rename them, or remove those you do not want.'
         })
     ]);
 
@@ -290,7 +293,7 @@ function renderInputs(television) {
     });
 
     if (!television.inputs.length) {
-        box.append(element('div', { className: 'note mb-2', textContent: 'No inputs yet: test the television to add them. Without any, HDMI 1 and HDMI 2 are shown.' }));
+        box.append(element('div', { className: 'note mb-2', textContent: 'No inputs yet: Test and configure adds them. Without any, HDMI 1 and HDMI 2 are shown.' }));
     }
 
     const buttons = element('div', { className: 'd-flex flex-wrap gap-2' });
@@ -333,13 +336,17 @@ function renderTelevision(television, index) {
         edited(television);
     });
     const testButton = element('button', {
-        className: 'btn btn-secondary', type: 'button', textContent: 'Test', disabled: television.test?.state === 'testing'
+        className: 'btn btn-secondary', type: 'button', textContent: 'Test and configure', disabled: television.test?.state === 'testing'
     });
-    testButton.addEventListener('click', () => testTelevision(television));
+    testButton.addEventListener('click', () => testTelevision(television, true));
     const status = element('div', { role: 'status', 'aria-live': 'polite' }, [testStatus(television)]);
     body.append(element('div', { className: 'mb-2' }, [
         element('label', { className: 'form-label', htmlFor: hostId, textContent: 'IP address or hostname' }),
         element('div', { className: 'input-group' }, [hostInput, testButton]),
+        element('div', {
+            className: 'note mt-1',
+            textContent: 'Test and configure replaces the model, MAC address and inputs below with the television\'s own. Nothing is kept until you save.'
+        }),
         status
     ]));
 
@@ -372,10 +379,10 @@ function renderTelevision(television, index) {
     body.append(element('details', { className: 'mb-2' }, [
         element('summary', { textContent: 'Advanced' }),
         element('div', { className: 'row mt-2' }, [
-            field(television, 'mac', 'MAC address', { width: 'col-sm-4', note: 'For Wake-on-LAN. Filled in by the test.' }),
+            field(television, 'mac', 'MAC address', { width: 'col-sm-4', note: 'For Wake-on-LAN. Set by Test and configure.' }),
             interfaceField(television),
             field(television, 'port', 'Port', { type: 'number', width: 'col-sm-4' }),
-            field(television, 'model', 'Model', { width: 'col-sm-4', note: 'Shown in HomeKit. Filled in by the test.' }),
+            field(television, 'model', 'Model', { width: 'col-sm-4', note: 'Shown in HomeKit. Set by Test and configure.' }),
             field(television, 'pollInterval', 'Poll interval (seconds)', { type: 'number', width: 'col-sm-4' }),
             field(television, 'timeout', 'Response timeout (seconds)', { type: 'number', width: 'col-sm-4' })
         ])
@@ -417,7 +424,8 @@ function render() {
 
 // --- Testing (read-only) ---
 
-async function testTelevision(television) {
+// configure: replace the model, MAC address and inputs, instead of filling in empty ones
+async function testTelevision(television, configure = false) {
     if (!television.host.trim()) {
         television.test = { state: 'error', message: 'enter an IP address or hostname first.' };
         renderTest(television);
@@ -431,9 +439,9 @@ async function testTelevision(television) {
             port: toInteger(television.port, DEFAULTS.port),
             psk: television.psk
         });
-        television.test = { state: 'ok', result };
-        fillIn(television, result);
-        if (!television.inputs.length) {
+        television.test = { state: 'ok', result, configure };
+        fillIn(television, result, configure);
+        if (result.inputs.length && (configure || !television.inputs.length)) {
             television.inputs = result.inputs.map(({ source }) => ({ name: sourceLabel(source), source }));
         }
         edited(television);
@@ -474,7 +482,8 @@ addTelevisionButton.addEventListener('click', () => {
     document.getElementById(`television-${television.key}-name`)?.focus();
 });
 
-// Test the configured televisions straight away (read-only), one at a time
+// Test the configured televisions straight away (read-only), one at a time.
+// This keeps the details and inputs that are set.
 load().then(async loaded => {
     if (!loaded) return;
     for (const television of [...televisions]) {

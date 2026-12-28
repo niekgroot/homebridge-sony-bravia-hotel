@@ -1,7 +1,7 @@
 // What is kept per television, by address, in sony-bravia-hotel/ in the
 // Homebridge storage folder: names and visibility set in the Home app, the
 // model, what Wake-on-LAN needs (mac, broadcast), and what to restore after picture off.
-// Used by the plugin and by the Test button of the settings page.
+// Used by the plugin and by the settings page.
 
 const fs = require('fs');
 const path = require('path');
