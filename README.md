@@ -57,7 +57,7 @@ The plugin is made for televisions in hotel mode, where these settings are under
 
 ### Standby or picture off
 
-A television in standby may leave the network (a KD-65X7000G did within 6 seconds, came back by itself for about 12 seconds after a minute, and then left again). Off the network, it cannot be asked for its state, and only Wake-on-LAN can turn it on. A KDL-42W800B stays on the network for some minutes, but refuses to be turned on over the REST API ("power on not supported"): the plugin wakes it with Wake-on-LAN too. It woke in about 2 seconds then, and in 25 seconds after it had left the network. **When turned off** (`offMode`) chooses what turning off from HomeKit does:
+A television in standby may leave the network (a KD-65X7000G did within 6 seconds, came back by itself for about 12 seconds after a minute, and then left again). While it is back, it can report that it is on, so the plugin keeps showing it as off unless it stays. Turning it on with its own remote within 2 minutes of it leaving the network is therefore shown about 30 seconds late; turning it on from HomeKit is shown at once. Off the network, it cannot be asked for its state, and only Wake-on-LAN can turn it on. A KDL-42W800B stays on the network for some minutes, but refuses to be turned on over the REST API ("power on not supported"): the plugin wakes it with Wake-on-LAN too. It woke in about 2 seconds then, and in 25 seconds after it had left the network. **When turned off** (`offMode`) chooses what turning off from HomeKit does:
 
 | | `standby` (default) | `pictureOff` |
 |---|---|---|
@@ -152,6 +152,7 @@ The accessory's identity is its host and port: changing one of these makes it a 
 | Each reply | 5 seconds (`timeout`) |
 | Status poll | Every 10 seconds (`pollInterval`); every 2 seconds while turning on or off |
 | Shown as off when not answering | After two polls in a row without an answer |
+| Back on the network within 2 minutes of leaving it, and reporting on | Shown as off until it has kept answering for 30 seconds. See [Standby or picture off](#standby-or-picture-off). |
 | Waking | A magic packet and a try about every 3 seconds, for up to 2 minutes; then an error is logged. |
 | Power shown in HomeKit | The power set from HomeKit, until the television reports it: up to 2 minutes for on, 30 seconds for off |
 | Input while turning on | Retried 8 times, 2.5 seconds apart |

@@ -39,6 +39,14 @@ const POWER_POLL_MS = 2000;
 // lost request does not trigger automations
 const POLL_FAILURES = 2;
 
+// Some models leave the network when they go off, come back once for up to about
+// 20 seconds, saying they are on, and leave again. A television that comes back
+// this soon after it stopped answering is shown as off until it has kept
+// answering for RETURN_STAY_MS. Seen with a KD-65X7000G and a KD-43X7000F, 44 to
+// 58 seconds after they stopped answering.
+const RETURN_MS = 120000;
+const RETURN_STAY_MS = 30000;
+
 // Waking: magic packets are sent, and the television is tried, until it answers
 // or this long has passed. A KD-65X7000G
 // leaves the network when it goes into standby, and is back for some seconds
@@ -87,6 +95,8 @@ class BraviaTelevision {
         this.state = { reachable: undefined, power: false, panelOff: false, volume: null, mute: null, input: null, uri: null };
         this.hold = {};
         this.failures = 0; // polls in a row without an answer
+        this.goneAt = undefined; // when it last stopped answering
+        this.returnedAt = undefined; // when it came back to the network, while not shown as on for it
         this.powerTarget = undefined; // { on, since, until } while turning on or off from HomeKit
         this.powerChange = 0; // counts power changes, to abandon an older one
         this.powerBusy = 0; // power changes being sent: polls are ignored meanwhile
@@ -239,7 +249,16 @@ class BraviaTelevision {
 
     async answered(status) {
         this.failures = 0;
-        if (this.state.reachable !== true) this.log.info(`${this.label}: connected to ${this.config.host}`);
+        const cameBack = this.state.reachable === false;
+        const wasReturning = this.returnedAt !== undefined;
+        const panelOff = status.savingMode === PICTURE_OFF;
+        const returning = this.onlyReturning(status.power && !panelOff, cameBack);
+        if (returning && !wasReturning) {
+            this.log.info(`${this.label}: answers again after ${Math.round((Date.now() - this.goneAt) / 1000)} seconds; ` +
+                `shown as off unless it keeps answering for ${RETURN_STAY_MS / 1000} seconds`);
+        } else if (this.state.reachable !== true) {
+            this.log.info(`${this.label}: connected to ${this.config.host}`);
+        }
         this.state.reachable = true;
 
         if (status.keyError && !this.keyRefused) {
@@ -247,8 +266,8 @@ class BraviaTelevision {
         }
         this.keyRefused = Boolean(status.keyError);
 
-        this.state.panelOff = status.savingMode === PICTURE_OFF;
-        this.applyPower(status.power && !this.state.panelOff);
+        this.state.panelOff = panelOff;
+        this.applyPower(status.power && !panelOff && !returning);
         this.applyInput(status);
         for (const key of ['volume', 'mute']) this.applyValue(key, status[key]);
         this.update();
@@ -256,9 +275,24 @@ class BraviaTelevision {
         if (!this.informationRead && !this.keyRefused) await this.readInformation();
         // The picture was turned on with the television's own remote: give back
         // the sound too
-        if (status.power && status.savingMode && !this.state.panelOff && this.stored.pictureOff && !this.powerTarget) {
+        if (status.power && !returning && status.savingMode && !this.state.panelOff && this.stored.pictureOff && !this.powerTarget) {
             await this.restoreSound().catch(error => this.log.debug(`${this.label}: could not restore the sound: ${error.message}`));
         }
+    }
+
+    // Whether a television that says it is on came back to the network only just
+    // after it left, so that it is probably about to leave again
+    onlyReturning(on, cameBack) {
+        const now = Date.now();
+        if (!on || this.powerTarget) {
+            this.returnedAt = undefined;
+        } else if (cameBack && now - this.goneAt < RETURN_MS) {
+            this.returnedAt = now;
+        } else if (now - this.returnedAt >= RETURN_STAY_MS) {
+            this.log.info(`${this.label}: kept answering, shown as on`);
+            this.returnedAt = undefined;
+        }
+        return this.returnedAt !== undefined;
     }
 
     // Returns how long to wait before the next poll
@@ -277,7 +311,11 @@ class BraviaTelevision {
             return POWER_POLL_MS;
         }
         this.powerTimedOut();
-        if (this.state.reachable !== false) {
+        if (this.returnedAt !== undefined) {
+            this.log.info(`${this.label}: left the network again, still shown as off`);
+            this.returnedAt = undefined;
+        } else if (this.state.reachable !== false) {
+            if (this.state.reachable) this.goneAt = Date.now();
             this.log.info(`${this.label}: no answer from ${this.config.host} (${error.message}), shown as off`);
         }
         this.state.reachable = false;
@@ -291,6 +329,7 @@ class BraviaTelevision {
     setPowerTarget(on) {
         const now = Date.now();
         this.powerTarget = { on, since: now, until: now + POWER_CONFIRM_MS[on ? 'on' : 'off'] };
+        this.returnedAt = undefined;
         this.state.power = on;
     }
 
@@ -414,6 +453,8 @@ class BraviaTelevision {
         // the whole timeout
         if (this.state.reachable !== false) {
             try {
+                // It says it is on, but is about to leave the network
+                if (this.returnedAt !== undefined) await this.tv.setPower(true);
                 await this.showPicture();
                 this.setPowerTarget(true);
                 this.update();
