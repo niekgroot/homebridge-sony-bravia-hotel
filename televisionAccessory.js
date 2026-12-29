@@ -180,6 +180,9 @@ class BraviaTelevision {
                 });
             this.service.addLinkedService(service);
         }
+        // Without this, the Home app lists the inputs in no particular order
+        this.service.setCharacteristic(C.DisplayOrder,
+            this.platform.api.hap.encode(1, this.inputs.map(input => input.code)).toString('base64'));
     }
 
     // The inputs from the configuration: { name, source, code, uri }; the
