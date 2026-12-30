@@ -72,7 +72,8 @@
               "type": "integer",
               "default": 80,
               "minimum": 1,
-              "maximum": 65535
+              "maximum": 65535,
+              "description": "HTTP, normally 80."
             },
             "model": {
               "title": "Model",
@@ -80,7 +81,7 @@
               "description": "Shown in HomeKit. Set by Test and configure."
             },
             "pollInterval": {
-              "title": "Status poll interval (seconds)",
+              "title": "Poll interval (seconds)",
               "type": "integer",
               "default": 10,
               "minimum": 2,
@@ -208,10 +209,10 @@
           "title": "Advanced",
           "expandable": true,
           "items": [
+            "televisions[].model",
             "televisions[].mac",
             "televisions[].wakeInterface",
             "televisions[].port",
-            "televisions[].model",
             "televisions[].pollInterval",
             "televisions[].timeout"
           ]

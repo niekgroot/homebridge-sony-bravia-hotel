@@ -96,7 +96,7 @@ Configure the plugin in the Homebridge Config UI. Its settings page has a card p
 - **Name**, **IP address or hostname**, **Pre-shared key** and **When turned off**.
 - **Test and configure**, which reads the television's status, model, MAC address and inputs, and shows them or the error. It then sets the model, MAC address and inputs to what the television reports, **replacing your own changes to them**: use it for the first setup, or to start again. What the television does not report, as in standby or when the test fails, is kept. It never turns the television on or changes it. The page also tests each television when it opens; that only fills in what is empty.
 - **Inputs**: a name and a source each, in the order HomeKit shows them. **Test and configure** adds all the television has: remove those you do not want. Inputs it found that are not in the list are shown in green, to add with one click.
-- **Advanced**: MAC address, Wake-on-LAN interface, port, model, poll interval and response timeout.
+- **Advanced**: model, MAC address, Wake-on-LAN interface, port, poll interval and response timeout.
 
 Notes below a television say what is wrong with it, such as a missing address or key, or a source chosen twice. A television without a name or address is not saved. Save with the settings window's Save button, then restart Homebridge for the plugin to use the changes.
 

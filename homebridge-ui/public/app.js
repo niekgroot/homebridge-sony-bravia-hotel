@@ -379,10 +379,10 @@ function renderTelevision(television, index) {
     body.append(element('details', { className: 'mb-2' }, [
         element('summary', { textContent: 'Advanced' }),
         element('div', { className: 'row mt-2' }, [
+            field(television, 'model', 'Model', { width: 'col-sm-4', note: 'Shown in HomeKit. Set by Test and configure.' }),
             field(television, 'mac', 'MAC address', { width: 'col-sm-4', note: 'For Wake-on-LAN. Set by Test and configure.' }),
             interfaceField(television),
-            field(television, 'port', 'Port', { type: 'number', width: 'col-sm-4' }),
-            field(television, 'model', 'Model', { width: 'col-sm-4', note: 'Shown in HomeKit. Set by Test and configure.' }),
+            field(television, 'port', 'Port', { type: 'number', width: 'col-sm-4', note: 'HTTP, normally 80.' }),
             field(television, 'pollInterval', 'Poll interval (seconds)', { type: 'number', width: 'col-sm-4' }),
             field(television, 'timeout', 'Response timeout (seconds)', { type: 'number', width: 'col-sm-4' })
         ])
