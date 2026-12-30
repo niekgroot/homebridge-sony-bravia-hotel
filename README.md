@@ -73,13 +73,21 @@ In both modes a television with its picture off is shown as off, one that does n
 
 Waking needs the television's MAC address. **Test and configure** sets it, and saves the television's network, so the television must be on the first time. After replacing the television, or changing it between Wi-Fi and cable, press it again, as the address will be different.
 
-The plugin sends magic packets, UDP port 9, to:
+The plugin sends magic packets over UDP port 9. Where to depends on the **Wake-on-LAN interface** (`wakeInterface`):
 
-- The broadcast address of each network interface of the Homebridge server: reaches a television on any network the server is directly on.
-- The television network's broadcast address: reaches it on another network only if the router forwards directed broadcasts, which is usually off.
-- The television's own address: reaches it on another network while the router still knows its MAC address. Routers forget it some time after the television leaves the network. A static ARP entry for the television on the router keeps this working.
+| Sent to | All interfaces (default) | One interface |
+|---|---|---|
+| **Broadcast** address of the server's interfaces | Every interface | Only that interface |
+| **Broadcast** address of the television's network (directed broadcast) | Yes | Only if it is that interface's network |
+| The **television's own IP address** (unicast) | Yes | No |
 
-Choose a **Wake-on-LAN interface** (`wakeInterface`) to broadcast only on that interface. It is saved by name, so it keeps working when the server's IP address changes. The default, **All interfaces**, does all of the above. In a Docker container without host networking, broadcasts do not leave the container's network.
+- **Interface broadcasts** reach a television on a network the server is directly on.
+- **The directed broadcast** reaches a television on another network, only if the router forwards directed broadcasts, which is usually off.
+- **The unicast packet** also reaches a television on another network. A sleeping television does not use its IP address, but the packet is delivered to its MAC address, which its network adapter still listens to. This works only while something still knows which MAC address belongs to the IP address: the server or router, for some time after the television leaves the network, or a Wi-Fi access point that answers ARP for it. A static ARP entry for the television, on the router or, on the same network, on the server, keeps it known.
+
+An interface is saved by name, so it keeps working when the server's IP address changes. In a Docker container without host networking, broadcasts do not leave the container's network.
+
+A television on **Wi-Fi** may wake less reliably than one on cable, as it must stay connected to the access point while it sleeps. In tests, a KD-65X7000G on cable woke in 1 second after a long standby, while a KD-43X7000F and a KDL-42W800B on Wi-Fi woke after about half an hour or less in standby, but not after 13 hours or more. Use a cable where possible, or the [picture off](#standby-or-picture-off) mode, which needs no waking.
 
 ### Configuration
 
@@ -121,7 +129,7 @@ In the Homebridge config, the settings are stored as:
 | `offMode` | `standby` | `standby` or `pictureOff`; see above. |
 | `inputs` | HDMI 1, HDMI 2 | Inputs to show, each a `name` and a `source`. |
 | `mac` | as reported | MAC address, for Wake-on-LAN. Set by **Test and configure**. |
-| `wakeInterface` | all | Name of the server's network interface to send Wake-on-LAN from, such as `eth0`. |
+| `wakeInterface` | all | Name of the server's network interface to broadcast Wake-on-LAN on, such as `eth0`. All also sends it to the television's own address; see [above](#wake-on-lan-across-networks). |
 | `port` | `80` | Port of the REST API. |
 | `model` | as reported | Model shown in HomeKit. Set by **Test and configure**. |
 | `pollInterval` | `10` | Seconds between status polls (2–300). |
