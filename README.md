@@ -87,7 +87,7 @@ The plugin sends magic packets over UDP port 9. Where to depends on the **Wake-o
 
 An interface is saved by name, so it keeps working when the server's IP address changes. In a Docker container without host networking, broadcasts do not leave the container's network.
 
-A television on **Wi-Fi** may wake less reliably than one on cable, as it must stay connected to the access point while it sleeps. In tests, a KD-65X7000G on cable woke in 1 second after a long standby, while a KD-43X7000F and a KDL-42W800B on Wi-Fi woke after about half an hour or less in standby, but not after 13 hours or more. Use a cable where possible, or the [picture off](#standby-or-picture-off) mode, which needs no waking.
+If a television on **Wi-Fi** does not wake from standby, it may have lost its Wi-Fi connection while it slept: magic packets only reach it while it stays connected to the access point. Turn it on with its remote control to reconnect it. If it keeps happening, use a cable, or the [picture off](#standby-or-picture-off) mode, which needs no waking.
 
 ### Configuration
 
